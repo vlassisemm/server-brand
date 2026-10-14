@@ -6,7 +6,10 @@ Validates that this module removes Odoo branding from portal pages.
 # Copyright 2024 level4 (https://level4.es)
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
-from odoo.tests import common
+from lxml import html
+from markupsafe import Markup
+
+from odoo.tests import HttpCase, common, tagged
 
 
 class TestPortalOdooDebranding(common.TransactionCase):
@@ -26,3 +29,38 @@ class TestPortalOdooDebranding(common.TransactionCase):
         )
         self.assertNotIn("Powered by", html)
         self.assertNotIn("odoo.com?utm_medium=portal", html)
+
+    def test_portal_record_sidebar_preserves_content(self):
+        rendered = self.env["ir.ui.view"]._render_template(
+            "portal.portal_record_sidebar",
+            values={
+                "classes": "",
+                "title": "Invoice total",
+                "subtitle": "Due next week",
+                "entries": Markup('<a href="/my/orders/42">Open record</a>'),
+            },
+        )
+        self.assertIn("Invoice total", rendered)
+        self.assertIn("Due next week", rendered)
+        self.assertTrue(
+            html.fromstring(rendered).xpath(
+                '//a[@href="/my/orders/42" and text()="Open record"]'
+            )
+        )
+
+
+@tagged("-at_install", "post_install")
+class TestPortalDebrandingHttp(HttpCase):
+    def test_login_preserves_form_without_branding(self):
+        response = self.url_open("/web/login?login=portal-debranding@example.com")
+        self.assertEqual(response.status_code, 200)
+        page = html.fromstring(response.content)
+        self.assertTrue(
+            page.xpath('//form[@action="/web/login"]//input[@name="password"]')
+        )
+        self.assertFalse(
+            page.xpath(
+                '//a[contains(@href, "odoo.com")'
+                ' and contains(@href, "utm_medium=auth")]'
+            )
+        )
