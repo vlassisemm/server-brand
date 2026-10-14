@@ -14,6 +14,7 @@
         "web.assets_backend": [
             "disable_odoo_online/static/src/js/user_menu_items.esm.js"
         ],
+        "web.assets_unit_tests": ["disable_odoo_online/static/tests/**/*.test.js"],
     },
     "installable": True,
 }
