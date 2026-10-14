@@ -4,6 +4,8 @@
 # Copyright 2021 Tecnativa - João Marques
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
 
+from lxml import html
+
 from odoo.tests import common
 
 
@@ -115,3 +117,50 @@ class TestMailDebrand(common.TransactionCase):
         # No exception expected
         message = MailMessage.create(email_values)
         self.assertTrue(original_body in message._prepare_outgoing_body())
+
+    def test_authored_links_preserved_after_local_link_rewrite(self):
+        self._assert_authored_links_preserved(
+            '<p>Open <a href="/my/invoices/42">Local record</a>. '
+            'See <a href="https://odoo.com">Requested link</a>.</p>'
+        )
+
+    def test_authored_fragments_preserved_after_local_link_rewrite(self):
+        self._assert_authored_links_preserved(
+            '<p>Open <a href="/my/invoices/42">Local record</a>.</p>'
+            '<p>See <a href="https://odoo.com">Requested link</a>.</p>'
+        )
+
+    def test_authored_div_preserved_after_local_link_rewrite(self):
+        rendered = self._assert_authored_links_preserved(
+            '<div class="user-content"><p>Open '
+            '<a href="/my/invoices/42">Local record</a>.</p>'
+            '<p>See <a href="https://odoo.com">Requested link</a>.</p></div>'
+        )
+        self.assertTrue(rendered.xpath('//div[@class="user-content"]'))
+
+    def _assert_authored_links_preserved(self, original_body):
+        self.env["ir.config_parameter"].sudo().set_param(
+            "web.base.url", "https://www.odoo.com"
+        )
+        message = self.mail.copy(
+            {
+                "body": original_body,
+                "body_html": (
+                    f'<div><div style="font-size:13px;">{original_body}</div>'
+                    '<p>Powered by <a href="https://www.odoo.com?utm_medium=email">'
+                    "Odoo</a></p></div>"
+                ),
+            }
+        )
+        rendered = html.fromstring(message._prepare_outgoing_body())
+        self.assertTrue(
+            rendered.xpath(
+                '//a[@href="https://www.odoo.com/my/invoices/42"'
+                ' and text()="Local record"]'
+            )
+        )
+        self.assertTrue(
+            rendered.xpath('//a[@href="https://odoo.com" and text()="Requested link"]')
+        )
+        self.assertFalse(rendered.xpath('//a[contains(@href, "utm_medium=email")]'))
+        return rendered

@@ -10,6 +10,6 @@ class MailMail(models.AbstractModel):
 
     def _prepare_outgoing_body(self):
         body_html = super()._prepare_outgoing_body()
-        return self.env["mail.render.mixin"].remove_href_odoo(
-            body_html or "", to_keep=self.body
-        )
+        render_mixin = self.env["mail.render.mixin"]
+        body_to_keep = render_mixin._replace_local_links(self.body or "")
+        return render_mixin.remove_href_odoo(body_html or "", to_keep=body_to_keep)
