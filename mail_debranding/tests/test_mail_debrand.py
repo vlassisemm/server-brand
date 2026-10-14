@@ -4,6 +4,8 @@
 # Copyright 2021 Tecnativa - João Marques
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
 
+from lxml import html
+
 from odoo.tests import common
 
 
@@ -115,3 +117,63 @@ class TestMailDebrand(common.TransactionCase):
         # No exception expected
         message = MailMessage.create(email_values)
         self.assertTrue(original_body in message._prepare_outgoing_body())
+
+    def test_body_link_preserved_with_transformed_mention(self):
+        original_body = (
+            '<p>Hello <a class="o_mail_redirect" '
+            'href="https://example.com/odoo/contacts/42" '
+            'data-oe-model="res.partner" data-oe-id="42">A contact</a>. '
+            'See <a href="https://odoo.com">Requested link</a>.</p>'
+        )
+        self._assert_body_link_preserved(original_body)
+
+    def test_body_link_preserved_with_multiple_paragraphs(self):
+        self._assert_body_link_preserved(
+            '<p>Hello <a class="o_mail_redirect" '
+            'href="https://example.com/odoo/contacts/42">A contact</a>.</p>'
+            '<p>See <a href="https://odoo.com">Requested link</a>.</p>'
+        )
+
+    def test_body_link_preserved_inside_authored_div(self):
+        rendered = self._assert_body_link_preserved(
+            '<div class="user-content"><p>Hello <a class="o_mail_redirect" '
+            'href="https://example.com/odoo/contacts/42">A contact</a>.</p>'
+            '<p>See <a href="https://odoo.com">Requested link</a>.</p></div>'
+        )
+        self.assertTrue(rendered.xpath('//div[@class="user-content"]'))
+
+    def test_body_link_preserved_with_mention_in_signature(self):
+        self._assert_body_link_preserved(
+            '<p>See&nbsp;<a href="https://odoo.com">Requested link</a>.</p>',
+            signature=(
+                '<p>Signed by <a class="o_mail_redirect" '
+                'href="https://example.com/odoo/contacts/42">A contact</a>.</p>'
+            ),
+        )
+
+    def test_body_link_preserved_with_entities_without_mentions(self):
+        self._assert_body_link_preserved(
+            '<p>See&nbsp;<a href="https://odoo.com">Requested link</a>.</p>'
+        )
+
+    def _assert_body_link_preserved(self, original_body, signature=""):
+        message = self.mail.copy(
+            {
+                "body": original_body,
+                "body_html": (
+                    f'<div><div style="font-size:13px;">{original_body}</div>'
+                    f"{signature}"
+                    '<p>Powered by <a href="https://www.odoo.com?utm_medium=email">'
+                    "Odoo</a></p></div>"
+                ),
+            }
+        )
+        rendered = html.fromstring(message._prepare_outgoing_body())
+        self.assertTrue(
+            rendered.xpath('//a[@href="https://odoo.com" and text()="Requested link"]')
+        )
+        self.assertFalse(rendered.xpath('//a[contains(@href, "utm_medium=email")]'))
+        self.assertFalse(
+            rendered.xpath('//a[@href="https://example.com/odoo/contacts/42"]')
+        )
+        return rendered

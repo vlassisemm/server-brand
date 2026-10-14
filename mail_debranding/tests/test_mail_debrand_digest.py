@@ -3,7 +3,7 @@
 # Copyright 2021-22 Sodexis
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl.html).
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from odoo.tests import common, tagged
 from odoo.tools.urls import urljoin
@@ -28,10 +28,9 @@ class TestMailDebrandDigest(common.TransactionCase):
 
     def test_mail_digest(self):
         if not self.mail_digest_id:
-            self.assertEqual(True, True)
-            return
+            self.skipTest("digest is not installed")
 
-        web_base_url = self.env["ir.config_parameter"].sudo().get_param("web.base.url")
+        web_base_url = self.env["ir.config_parameter"].sudo().get_str("web.base.url")
         rendered_body = self.env["mail.render.mixin"]._render_template(
             "digest.digest_mail_main",
             "digest.digest",
@@ -44,7 +43,7 @@ class TestMailDebrandDigest(common.TransactionCase):
                 "company": self.env.user.company_id,
                 "user": self.env.user,
                 "tips_count": 1,
-                "formatted_date": datetime.today().strftime("%B %d, %Y"),
+                "formatted_date": datetime.now(timezone.utc).strftime("%B %d, %Y"),
                 "display_mobile_banner": True,
                 "kpi_data": self.mail_digest_id._compute_kpis(
                     self.env.user.company_id, self.env.user
